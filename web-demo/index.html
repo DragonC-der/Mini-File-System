@@ -1,0 +1,332 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mini File System | Interactive Terminal</title>
+
+    <link rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/xterm/css/xterm.css">
+
+    <script src="https://cdn.jsdelivr.net/npm/xterm/lib/xterm.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit/lib/xterm-addon-fit.js"></script>
+
+    <style>
+     
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    background: #252824;
+    color: #e8e5dc;
+    font-family: Inter, -apple-system, BlinkMacSystemFont,
+                 "Segoe UI", sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 32px 20px;
+}
+
+.container {
+    width: 100%;
+    max-width: 1000px;
+}
+
+h2 {
+    font-size: 28px;
+    font-weight: 650;
+    letter-spacing: -0.7px;
+    margin-bottom: 8px;
+    color: #eee9dc;
+}
+
+.subtitle {
+    color: #aaa99c;
+    margin-bottom: 24px;
+    line-height: 1.6;
+    font-size: 14px;
+}
+
+.terminal {
+    background: #171a18;
+    border: 1px solid #41453e;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 15px 40px rgba(0, 0, 0, 0.25);
+}
+
+.topbar {
+    background: #343831;
+    border-bottom: 1px solid #484b42;
+    padding: 13px 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.dots {
+    display: flex;
+    gap: 8px;
+}
+
+.dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+}
+
+.red { background: #d77b70; }
+.yellow { background: #d6b36a; }
+.green { background: #8ca77b; }
+
+button {
+    background: #687d60;
+    border: 1px solid #788d70;
+    color: #f4f1e8;
+    padding: 8px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    margin-left: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    transition: background 0.2s ease;
+}
+
+button:hover {
+    background: #7b936f;
+}
+
+#terminal {
+    height: 480px;
+    padding: 14px;
+    background: #171a18;
+}
+
+.footer {
+    color: #898b80;
+    font-size: 12px;
+    margin-top: 16px;
+    text-align: center;
+}
+
+@media (max-width: 600px) {
+    body {
+        padding: 20px 12px;
+    }
+
+    h2 {
+        font-size: 23px;
+    }
+
+    #terminal {
+        height: 420px;
+    }
+}
+
+    </style>
+</head>
+
+<body>
+<div class="container">
+
+    <h2>Mini File System</h2>
+    <p class="subtitle">
+        Interactive C++ filesystem running in WebAssembly.
+        Type <b>help</b> to see available commands.
+    </p>
+
+    <div class="terminal">
+        <div class="topbar">
+            <div class="dots">
+                <span class="dot red"></span>
+                <span class="dot yellow"></span>
+                <span class="dot green"></span>
+            </div>
+
+            <div>
+                <button onclick="resetTerminal()">Reset Disk</button>
+                <button onclick="clearTerminal()">Clear</button>
+            </div>
+        </div>
+
+        <div id="terminal"></div>
+    </div>
+
+    <p class="footer">
+        Browser sandbox · No login · Temporary in-memory filesystem
+    </p>
+
+</div>
+
+<script>
+    const term = new Terminal({
+        cursorBlink: true,
+        fontSize: 14,
+        fontFamily: 'Consolas, monospace',
+        theme: {
+            background: '#171a18',
+            foreground: '#e4e1d8',
+            cursor: '#a3bd91',
+            cursorAccent: '#171a18',
+            selectionBackground: '#465342',
+
+            black: '#252824',
+            red: '#d77b70',
+            green: '#8ca77b',
+            yellow: '#d6b36a',
+            blue: '#829bb0',
+            magenta: '#ad91aa',
+            cyan: '#82aaa5',
+            white: '#e4e1d8',
+
+            brightBlack: '#77796f',
+            brightGreen: '#a3bd91',
+            brightWhite: '#ffffff'
+            }
+    });
+
+    const fitAddon = new FitAddon.FitAddon();
+    term.loadAddon(fitAddon);
+    term.open(document.getElementById('terminal'));
+    fitAddon.fit();
+
+    let input = '';
+    let ready = false;
+    let history = [];
+    let historyIndex = 0;
+
+    function prompt() {
+        const path = Module.ccall(
+            'get_current_path',
+            'string',
+            [],
+            []
+        ).trim();
+
+        term.write('\r\n\x1b[32mminifs:' +
+            (path || '/') + '$\x1b[0m ');
+    };
+
+    function writeOutput(text) {
+        if (!text) return;
+        term.write(text.replace(/\n/g, '\r\n'));
+    }
+
+    function clearTerminal() {
+        term.clear();
+        term.write('\x1b[32mminifs:~$\x1b[0m ');
+    }
+
+    function execute(command) {
+        if (!command.trim()) {
+            prompt();
+            return;
+        }
+
+        if (command.trim() === 'clear') {
+            clearTerminal();
+            return;
+        }
+
+        if (command.trim() === 'reset') {
+            resetTerminal();
+            return;
+        }
+
+        if (history[history.length - 1] !== command) {
+            history.push(command);
+        }
+        historyIndex = history.length;
+
+        try {
+            const result = Module.ccall(
+                'run_command',
+                'string',
+                ['string'],
+                [command]
+            );
+
+            if (result === '__CLEAR__') {
+                clearTerminal();
+                return;
+            }
+
+            writeOutput(result);
+        } catch (error) {
+            writeOutput('Error executing command: ' + error);
+        }
+
+        prompt();
+    }
+
+    function resetTerminal() {
+        if (!ready) return;
+
+        const result = Module.ccall('reset_fs', 'string', [], []);
+        clearTerminal();
+        writeOutput(result);
+        prompt();
+    }
+
+    term.write('Initializing Mini File System...\r\n');
+
+    term.onData(data => {
+        if (!ready) return;
+
+        if (data === '\r') {
+            term.write('\r\n');
+            execute(input);
+            input = '';
+        }
+        else if (data === '\u007f') {
+            if (input.length > 0) {
+                input = input.slice(0, -1);
+                term.write('\b \b');
+            }
+        }
+        else if (data === '\u001b[A') {
+            if (historyIndex > 0) {
+                historyIndex--;
+                input = history[historyIndex];
+                term.write('\r\x1b[2K\x1b[32mminifs:~$\x1b[0m ' + input);
+            }
+        }
+        else if (data === '\u001b[B') {
+            if (historyIndex < history.length) {
+                historyIndex++;
+                input = historyIndex === history.length
+                    ? ''
+                    : history[historyIndex];
+
+                term.write('\r\x1b[2K\x1b[32mminifs:~$\x1b[0m ' + input);
+            }
+        }
+        else if (data >= ' ' && data.length === 1) {
+            input += data;
+            term.write(data);
+        }
+    });
+
+    window.addEventListener('resize', () => fitAddon.fit());
+
+    var Module = {
+        onRuntimeInitialized: function() {
+            const result = Module.ccall('init_fs', 'string', [], []);
+            ready = true;
+
+            term.write('\r\n');
+            writeOutput(result);
+            term.write('\r\nFilesystem ready!\r\n');
+            prompt();
+        }
+    };
+</script>
+
+<script src="minifs.js"></script>
+
+</body>
+</html>
