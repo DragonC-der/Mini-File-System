@@ -483,7 +483,6 @@ This project is intentionally small and educational. The following features are 
 - No concurrency control or multi-user support.
 - No file permissions or ownership model.
 - No timestamps.
-- No symbolic links.
 - No double- or triple-indirect block addressing.
 - Directory growth is limited by the current directory data-block implementation.
 
@@ -498,7 +497,6 @@ The browser demo additionally uses an in-memory virtual disk, so its filesystem 
 - Add journaling or a write-ahead log.
 - Add double-indirect block pointers.
 - Add file permissions and timestamps.
-- Add symbolic links.
 - Add automated tests for mount/format, allocation, file operations, and recovery scenarios.
 - Add integrity-check and filesystem consistency utilities.
 - Extend browser-side filesystem persistence.
